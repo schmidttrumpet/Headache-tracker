@@ -244,7 +244,7 @@
 
     const collectChecked = (name, otherInputId) => {
       const vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map((el) => el.value);
-      const otherVal = document.getElementById(otherInputId).value.trim();
+const otherVal = otherInputId ? document.getElementById(otherInputId).value.trim() : "";
       return vals.map((v) => (v === "Other" && otherVal ? `Other: ${otherVal}` : v));
     };
 
