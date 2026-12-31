@@ -178,12 +178,19 @@
     };
     setDefaultDateTime();
 
+    const clearAllCheckboxes = () => {
+      document.querySelectorAll('#locationsBox input[type="checkbox"], #triggersBox input[type="checkbox"], #symptomsBox input[type="checkbox"], input[type="checkbox"]').forEach((cb) => {
+        cb.checked = false;
+        cb.indeterminate = false;
+      });
+    };
+
     const resetForm = () => {
       editingId = null;
       document.getElementById("formHeading").textContent = "Log a Headache";
       document.getElementById("submitBtn").textContent = "Save Entry";
       document.getElementById("cancelEditBtn").classList.add("hidden");
-      document.querySelectorAll('input[type="checkbox"]').forEach((cb) => (cb.checked = false));
+      clearAllCheckboxes();
       document.getElementById("otherTriggerInput").classList.add("hidden");
       document.getElementById("otherSymptomInput").classList.add("hidden");
       document.getElementById("otherTriggerInput").value = "";
