@@ -172,11 +172,27 @@
 
     const setDefaultDateTime = () => {
       const now = new Date();
-      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      document.getElementById("dateInput").value = localDate;
-      document.getElementById("timeInput").value = now.toTimeString().slice(0, 5);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Denver",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(now);
+
+      const year = parts.find((p) => p.type === "year").value;
+      const month = parts.find((p) => p.type === "month").value;
+      const day = parts.find((p) => p.type === "day").value;
+
+      const timeStr = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Denver",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(now);
+
+      document.getElementById("dateInput").value = `${year}-${month}-${day}`;
+      document.getElementById("timeInput").value = timeStr;
     };
-    setDefaultDateTime();
 
     const clearAllCheckboxes = () => {
       document.querySelectorAll('#locationsBox input[type="checkbox"], #triggersBox input[type="checkbox"], #symptomsBox input[type="checkbox"], input[type="checkbox"]').forEach((cb) => {
