@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Headache Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body.dim-mode { background-color: #161d21; color: #dce4e7; }
+    body.dim-mode .card { background-color: #1f292e; border-color: #2f3e46; }
+    body.dim-mode input, body.dim-mode textarea { background-color: #161d21; color: #e2e8f0; border-color: #36474f; }
+  </style>
+</head>
+<body class="bg-[#f2f5f6] text-slate-800 min-h-screen p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-6">
+    <header class="card bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Headache Tracker</h1>
+        <p id="syncStatus" class="text-sm text-slate-500">Checking sync status...</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="authBtn" type="button" class="px-4 py-2 rounded-xl bg-[#3b7f7e] text-white text-sm font-medium hover:bg-[#2d6362]">
+          Sign in with Google
+        </button>
+        <button id="dimBtn" type="button" class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium">
+          Dim Mode
+        </button>
+      </div>
+    </header>
+
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card bg-white border border-slate-200 rounded-2xl p-4">
+        <div class="text-xs uppercase tracking-wide text-slate-500">Total Logs</div>
+        <div id="statTotal" class="text-2xl font-semibold mt-1">0</div>
+      </div>
+      <div class="card bg-white border border-slate-200 rounded-2xl p-4">
+        <div class="text-xs uppercase tracking-wide text-slate-500">This Week</div>
+        <div id="statWeek" class="text-2xl font-semibold mt-1">0</div>
+      </div>
+      <div class="card bg-white border border-slate-200 rounded-2xl p-4">
+        <div class="text-xs uppercase tracking-wide text-slate-500">Top Day</div>
+        <div id="statTopDay" class="text-2xl font-semibold mt-1">—</div>
+      </div>
+      <div class="card bg-white border border-slate-200 rounded-2xl p-4">
+        <div class="text-xs uppercase tracking-wide text-slate-500">Most Common Time</div>
+        <div id="statCommonTime" class="text-xl font-semibold mt-1">—</div>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <form id="logForm" class="card lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 space-y-5 shadow-sm">
+        <h2 class="text-lg font-semibold">Log a Headache</h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label class="block text-sm font-medium">
+            Date
+            <input id="dateInput" type="date" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </label>
+          <label class="block text-sm font-medium">
+            Time Started
+            <input id="timeInput" type="time" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </label>
+        </div>
+
+        <div>
+          <div class="text-sm font-medium mb-2">Locations</div>
+          <div id="locationsBox" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div>
+          <div class="text-sm font-medium mb-2">Possible Causes / Triggers</div>
+          <div id="triggersBox" class="flex flex-wrap gap-2"></div>
+          <input id="otherTriggerInput" type="text" placeholder="Enter other reason..." class="hidden mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <div class="text-sm font-medium mb-2">Associated Symptoms</div>
+          <div id="symptomsBox" class="flex flex-wrap gap-2"></div>
+          <input id="otherSymptomInput" type="text" placeholder="Enter other symptom..." class="hidden mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+
+        <label class="block text-sm font-medium">
+          Notes
+          <textarea id="notesInput" rows="2" placeholder="Optional notes..." class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+        </label>
+
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#3b7f7e] text-white font-medium hover:bg-[#2d6362]">
+          Save Entry
+        </button>
+      </form>
+
+      <div class="card bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col">
+        <h2 class="text-lg font-semibold mb-3">Headaches by Day of Week</h2>
+        <div class="flex-1 min-h-[240px]">
+          <canvas id="dayChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="card bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+      <h2 class="text-lg font-semibold mb-3">History</h2>
+      <div id="historyList" class="divide-y divide-slate-200 text-sm"></div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDxR1squxuCRT0pLP8LZRk1-obpKqpBC4E",
+      authDomain: "headache-tracker-3a4d2.firebaseapp.com",
+      projectId: "headache-tracker-3a4d2",
+      storageBucket: "headache-tracker-3a4d2.firebasestorage.app",
+      messagingSenderId: "950913002522",
+      appId: "1:950913002522:web:a1417155a5185b6cf535a3",
+      measurementId: "G-VNRB3ZL2N5"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    const LOCATIONS = ["Forehead", "Temples", "Left Side", "Right Side", "Crown", "Back of Head", "Behind Eyes"];
+    const TRIGGERS = ["Poor Sleep", "Stressful Events", "Soda Pop", "Other High Sugar Intake", "Caffeine", "Dehydration", "Other"];
+    const SYMPTOMS = ["Nausea", "Dizziness", "Fatigue", "Malaise", "Light Sensitivity", "Sound Sensitivity", "Aura", "Neck Stiffness", "Other"];
+    const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const LOCAL_KEY = "headache_tracker_entries_v1";
+
+    let entries = [];
+    let currentUser = null;
+    let unsubscribeSnapshot = null;
+
+    const renderChips = (containerId, items, name) => {
+      const box = document.getElementById(containerId);
+      box.innerHTML = items.map((item) => `
+        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-sm cursor-pointer select-none">
+          <input type="checkbox" name="${name}" value="${item}" class="accent-[#3b7f7e]" />
+          <span>${item}</span>
+        </label>
+      `).join("");
+    };
+
+    renderChips("locationsBox", LOCATIONS, "location");
+    renderChips("triggersBox", TRIGGERS, "trigger");
+    renderChips("symptomsBox", SYMPTOMS, "symptom");
+
+    const bindOtherToggle = (name, inputId) => {
+      const input = document.getElementById(inputId);
+      document.querySelectorAll(`input[name="${name}"]`).forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const otherChecked = document.querySelector(`input[name="${name}"][value="Other"]`)?.checked;
+          input.classList.toggle("hidden", !otherChecked);
+          if (otherChecked) input.focus();
+          else input.value = "";
+        });
+      });
+    };
+    bindOtherToggle("trigger", "otherTriggerInput");
+    bindOtherToggle("symptom", "otherSymptomInput");
+
+    const today = new Date();
+    document.getElementById("dateInput").value = today.toISOString().slice(0, 10);
+    document.getElementById("timeInput").value = today.toTimeString().slice(0, 5);
+
+    const chart = new Chart(document.getElementById("dayChart"), {
+      type: "bar",
+      data: {
+        labels: DAYS,
+        datasets: [{ label: "Headaches", data: [0,0,0,0,0,0,0], backgroundColor: "#3b7f7e", borderRadius: 8 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+
+    const getTimeBucket = (timeStr) => {
+      if (!timeStr) return null;
+      const h = Number(timeStr.split(":")[0]);
+      if (h >= 6 && h <= 11) return "Morning (6–11a)";
+      if (h >= 12 && h <= 16) return "Afternoon (12–4p)";
+      if (h >= 17 && h <= 20) return "Evening (5–8p)";
+      return "Night (9p–5a)";
+    };
+
+    const renderUI = () => {
+      document.getElementById("statTotal").textContent = entries.length;
+      const cutoff = new Date(Date.now() - 7 * 86400000);
+      const weekCount = entries.filter((e) => new Date(`${e.date}T${e.time || "00:00"}`) >= cutoff).length;
+      document.getElementById("statWeek").textContent = weekCount;
+
+      const dayCounts = [0,0,0,0,0,0,0];
+      const timeCounts = {};
+      entries.forEach((e) => {
+        const d = new Date(`${e.date}T12:00:00`).getDay();
+        if (!Number.isNaN(d)) dayCounts[d]++;
+        const bucket = getTimeBucket(e.time);
+        if (bucket) timeCounts[bucket] = (timeCounts[bucket] || 0) + 1;
+      });
+
+      const maxDayVal = Math.max(...dayCounts);
+      document.getElementById("statTopDay").textContent = maxDayVal > 0 ? DAYS[dayCounts.indexOf(maxDayVal)] : "—";
+
+      const topTime = Object.entries(timeCounts).sort((a, b) => b[1] - a[1])[0];
+      document.getElementById("statCommonTime").textContent = topTime ? topTime[0] : "—";
+
+      chart.data.datasets[0].data = dayCounts;
+      chart.update();
+
+      const list = document.getElementById("historyList");
+      if (!entries.length) {
+        list.innerHTML = `<p class="py-4 text-slate-500">No headaches logged yet.</p>`;
+        return;
+      }
+      list.innerHTML = entries.map((e) => `
+        <div class="py-3 flex items-start justify-between gap-4">
+          <div class="space-y-1">
+            <div class="font-medium">${e.date} at ${e.time || "—"}</div>
+            <div class="text-slate-600">Locations: ${(e.locations || []).join(", ") || "—"}</div>
+            <div class="text-slate-600">Causes: ${(e.triggers || []).join(", ") || "—"}</div>
+            <div class="text-slate-600">Symptoms: ${(e.symptoms || []).join(", ") || "—"}</div>
+            ${e.notes ? `<div class="text-slate-500 italic">${e.notes}</div>` : ""}
+          </div>
+          <button data-id="${e.id}" class="delete-btn text-xs px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">
+            Delete
+          </button>
+        </div>
+      `).join("");
+
+      list.querySelectorAll(".delete-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.id;
+          if (currentUser) {
+            await deleteDoc(doc(db, "users", currentUser.uid, "entries", id));
+          } else {
+            entries = entries.filter((item) => item.id !== id);
+            localStorage.setItem(LOCAL_KEY, JSON.stringify(entries));
+            renderUI();
+          }
+        });
+      });
+    };
+
+    const collectChecked = (name, otherInputId) => {
+      const vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map((el) => el.value);
+      const otherVal = document.getElementById(otherInputId).value.trim();
+      return vals.map((v) => (v === "Other" && otherVal ? `Other: ${otherVal}` : v));
+    };
+
+    document.getElementById("logForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const entry = {
+        date: document.getElementById("dateInput").value,
+        time: document.getElementById("timeInput").value,
+        locations: collectChecked("location", ""),
+        triggers: collectChecked("trigger", "otherTriggerInput"),
+        symptoms: collectChecked("symptom", "otherSymptomInput"),
+        notes: document.getElementById("notesInput").value.trim(),
+        createdAt: Date.now()
+      };
+
+      if (currentUser) {
+        await addDoc(collection(db, "users", currentUser.uid, "entries"), entry);
+      } else {
+        entries = [{ id: crypto.randomUUID(), ...entry }, ...entries];
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(entries));
+        renderUI();
+      }
+
+      document.querySelectorAll('input[type="checkbox"]').forEach((cb) => (cb.checked = false));
+      document.getElementById("otherTriggerInput").classList.add("hidden");
+      document.getElementById("otherSymptomInput").classList.add("hidden");
+      document.getElementById("otherTriggerInput").value = "";
+      document.getElementById("otherSymptomInput").value = "";
+      document.getElementById("notesInput").value = "";
+    });
+
+    document.getElementById("authBtn").addEventListener("click", async () => {
+      if (currentUser) await signOut(auth);
+      else await signInWithPopup(auth, provider);
+    });
+
+    document.getElementById("dimBtn").addEventListener("click", () => {
+      document.body.classList.toggle("dim-mode");
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+
+      const authBtn = document.getElementById("authBtn");
+      const status = document.getElementById("syncStatus");
+
+      if (user) {
+        authBtn.textContent = "Sign out";
+        status.textContent = `Synced to Google account (${user.email})`;
+        const q = query(collection(db, "users", user.uid, "entries"), orderBy("createdAt", "desc"));
+        unsubscribeSnapshot = onSnapshot(q, (snap) => {
+          entries = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          renderUI();
+        });
+      } else {
+        authBtn.textContent = "Sign in with Google";
+        status.textContent = "Local only — sign in with Google to sync across devices";
+        entries = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+        renderUI();
+      }
+    });
+  </script>
+</body>
+</html>
