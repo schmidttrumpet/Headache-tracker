@@ -55,8 +55,8 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label class="block text-sm font-medium">
             Date
-            <input id="dateInput" type="date" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
-          </label>
+const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+document.getElementById("dateInput").value = localDate;          </label>
           <label class="block text-sm font-medium">
             Time Started
             <input id="timeInput" type="time" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
