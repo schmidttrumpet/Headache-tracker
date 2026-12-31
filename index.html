@@ -50,13 +50,18 @@
 
     <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <form id="logForm" class="card lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 space-y-5 shadow-sm">
-        <h2 class="text-lg font-semibold">Log a Headache</h2>
+        <div class="flex items-center justify-between">
+          <h2 id="formHeading" class="text-lg font-semibold">Log a Headache</h2>
+          <button id="cancelEditBtn" type="button" class="hidden text-sm text-slate-500 hover:text-slate-700 underline">
+            Cancel Edit
+          </button>
+        </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label class="block text-sm font-medium">
             Date
-const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-document.getElementById("dateInput").value = localDate;          </label>
+            <input id="dateInput" type="date" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </label>
           <label class="block text-sm font-medium">
             Time Started
             <input id="timeInput" type="time" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
@@ -85,9 +90,11 @@ document.getElementById("dateInput").value = localDate;          </label>
           <textarea id="notesInput" rows="2" placeholder="Optional notes..." class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
         </label>
 
-        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#3b7f7e] text-white font-medium hover:bg-[#2d6362]">
-          Save Entry
-        </button>
+        <div class="flex items-center gap-3">
+          <button id="submitBtn" type="submit" class="px-5 py-2.5 rounded-xl bg-[#3b7f7e] text-white font-medium hover:bg-[#2d6362]">
+            Save Entry
+          </button>
+        </div>
       </form>
 
       <div class="card bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col">
@@ -107,7 +114,7 @@ document.getElementById("dateInput").value = localDate;          </label>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDxR1squxuCRT0pLP8LZRk1-obpKqpBC4E",
@@ -133,6 +140,7 @@ document.getElementById("dateInput").value = localDate;          </label>
     let entries = [];
     let currentUser = null;
     let unsubscribeSnapshot = null;
+    let editingId = null;
 
     const renderChips = (containerId, items, name) => {
       const box = document.getElementById(containerId);
@@ -162,9 +170,69 @@ document.getElementById("dateInput").value = localDate;          </label>
     bindOtherToggle("trigger", "otherTriggerInput");
     bindOtherToggle("symptom", "otherSymptomInput");
 
-    const today = new Date();
-    document.getElementById("dateInput").value = today.toISOString().slice(0, 10);
-    document.getElementById("timeInput").value = today.toTimeString().slice(0, 5);
+    const setDefaultDateTime = () => {
+      const now = new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      document.getElementById("dateInput").value = localDate;
+      document.getElementById("timeInput").value = now.toTimeString().slice(0, 5);
+    };
+    setDefaultDateTime();
+
+    const resetForm = () => {
+      editingId = null;
+      document.getElementById("formHeading").textContent = "Log a Headache";
+      document.getElementById("submitBtn").textContent = "Save Entry";
+      document.getElementById("cancelEditBtn").classList.add("hidden");
+      document.querySelectorAll('input[type="checkbox"]').forEach((cb) => (cb.checked = false));
+      document.getElementById("otherTriggerInput").classList.add("hidden");
+      document.getElementById("otherSymptomInput").classList.add("hidden");
+      document.getElementById("otherTriggerInput").value = "";
+      document.getElementById("otherSymptomInput").value = "";
+      document.getElementById("notesInput").value = "";
+      setDefaultDateTime();
+    };
+
+    const populateChips = (name, values, otherInputId) => {
+      const otherInput = otherInputId ? document.getElementById(otherInputId) : null;
+      document.querySelectorAll(`input[name="${name}"]`).forEach((cb) => (cb.checked = false));
+      if (otherInput) {
+        otherInput.classList.add("hidden");
+        otherInput.value = "";
+      }
+
+      (values || []).forEach((val) => {
+        if (val.startsWith("Other: ") && otherInput) {
+          const otherCb = document.querySelector(`input[name="${name}"][value="Other"]`);
+          if (otherCb) otherCb.checked = true;
+          otherInput.value = val.slice(7);
+          otherInput.classList.remove("hidden");
+        } else {
+          const cb = Array.from(document.querySelectorAll(`input[name="${name}"]`)).find((el) => el.value === val);
+          if (cb) {
+            cb.checked = true;
+            if (val === "Other" && otherInput) otherInput.classList.remove("hidden");
+          }
+        }
+      });
+    };
+
+    const startEdit = (entry) => {
+      editingId = entry.id;
+      document.getElementById("formHeading").textContent = "Edit Headache Entry";
+      document.getElementById("submitBtn").textContent = "Update Entry";
+      document.getElementById("cancelEditBtn").classList.remove("hidden");
+
+      document.getElementById("dateInput").value = entry.date || "";
+      document.getElementById("timeInput").value = entry.time || "";
+      populateChips("location", entry.locations, "");
+      populateChips("trigger", entry.triggers, "otherTriggerInput");
+      populateChips("symptom", entry.symptoms, "otherSymptomInput");
+      document.getElementById("notesInput").value = entry.notes || "";
+
+      document.getElementById("logForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
+    document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
 
     const chart = new Chart(document.getElementById("dayChart"), {
       type: "bar",
@@ -222,15 +290,28 @@ document.getElementById("dateInput").value = localDate;          </label>
             <div class="text-slate-600">Symptoms: ${(e.symptoms || []).join(", ") || "—"}</div>
             ${e.notes ? `<div class="text-slate-500 italic">${e.notes}</div>` : ""}
           </div>
-          <button data-id="${e.id}" class="delete-btn text-xs px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">
-            Delete
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button data-id="${e.id}" class="edit-btn text-xs px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+              Edit
+            </button>
+            <button data-id="${e.id}" class="delete-btn text-xs px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">
+              Delete
+            </button>
+          </div>
         </div>
       `).join("");
+
+      list.querySelectorAll(".edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const entry = entries.find((item) => item.id === btn.dataset.id);
+          if (entry) startEdit(entry);
+        });
+      });
 
       list.querySelectorAll(".delete-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.dataset.id;
+          if (editingId === id) resetForm();
           if (currentUser) {
             await deleteDoc(doc(db, "users", currentUser.uid, "entries", id));
           } else {
@@ -244,36 +325,41 @@ document.getElementById("dateInput").value = localDate;          </label>
 
     const collectChecked = (name, otherInputId) => {
       const vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map((el) => el.value);
-const otherVal = otherInputId ? document.getElementById(otherInputId).value.trim() : "";
+      const otherVal = otherInputId ? document.getElementById(otherInputId).value.trim() : "";
       return vals.map((v) => (v === "Other" && otherVal ? `Other: ${otherVal}` : v));
     };
 
     document.getElementById("logForm").addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const entry = {
+      const entryData = {
         date: document.getElementById("dateInput").value,
         time: document.getElementById("timeInput").value,
         locations: collectChecked("location", ""),
         triggers: collectChecked("trigger", "otherTriggerInput"),
         symptoms: collectChecked("symptom", "otherSymptomInput"),
-        notes: document.getElementById("notesInput").value.trim(),
-        createdAt: Date.now()
+        notes: document.getElementById("notesInput").value.trim()
       };
 
-      if (currentUser) {
-        await addDoc(collection(db, "users", currentUser.uid, "entries"), entry);
+      if (editingId) {
+        if (currentUser) {
+          await updateDoc(doc(db, "users", currentUser.uid, "entries", editingId), entryData);
+        } else {
+          entries = entries.map((item) => (item.id === editingId ? { ...item, ...entryData } : item));
+          localStorage.setItem(LOCAL_KEY, JSON.stringify(entries));
+          renderUI();
+        }
       } else {
-        entries = [{ id: crypto.randomUUID(), ...entry }, ...entries];
-        localStorage.setItem(LOCAL_KEY, JSON.stringify(entries));
-        renderUI();
+        const newEntry = { ...entryData, createdAt: Date.now() };
+        if (currentUser) {
+          await addDoc(collection(db, "users", currentUser.uid, "entries"), newEntry);
+        } else {
+          entries = [{ id: crypto.randomUUID(), ...newEntry }, ...entries];
+          localStorage.setItem(LOCAL_KEY, JSON.stringify(entries));
+          renderUI();
+        }
       }
 
-      document.querySelectorAll('input[type="checkbox"]').forEach((cb) => (cb.checked = false));
-      document.getElementById("otherTriggerInput").classList.add("hidden");
-      document.getElementById("otherSymptomInput").classList.add("hidden");
-      document.getElementById("otherTriggerInput").value = "";
-      document.getElementById("otherSymptomInput").value = "";
-      document.getElementById("notesInput").value = "";
+      resetForm();
     });
 
     document.getElementById("authBtn").addEventListener("click", async () => {
